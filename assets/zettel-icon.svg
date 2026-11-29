@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 500 500" role="img" aria-labelledby="title description">
+  <title id="title">Zettel receipt icon</title>
+  <desc id="description">A minimalist receipt on a square green background.</desc>
+  <rect width="500" height="500" fill="#2D6A4F"/>
+  <path d="M140 70h220v340l-22 20-22-20-22 20-22-20-22 20-22-20-22 20-22-20-22 20-22-20z" fill="#FFF8E8"/>
+  <path d="M190 170h120M190 230h120M190 290h120" fill="none" stroke="#2D6A4F" stroke-width="14" stroke-linecap="round"/>
+</svg>
