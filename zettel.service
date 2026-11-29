@@ -1,0 +1,16 @@
+[Unit]
+Description=Zettel printer app
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=carlo
+WorkingDirectory=/home/carlo/Desktop/hikkoiri/zettel
+EnvironmentFile=/home/carlo/Desktop/hikkoiri/zettel/.env
+ExecStart=/home/carlo/Desktop/hikkoiri/zettel/.venv/bin/python /home/carlo/Desktop/hikkoiri/zettel/run.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -97,6 +97,30 @@ Messages in channels are ignored. The bot adds `:hourglass_flowing_sand:` while
 printing, then replaces it with `:white_check_mark:` on success or `:x:` on
 failure. Error details are posted in a code block in the message thread.
 
+### Install as a Linux service with systemd
+
+The sample [zettel.service](./zettel.service) runs the Slack bot and website as
+the Linux user `carlo`. It assumes the project is installed at
+`/home/carlo/Desktop/hikkoiri/zettel`; update the paths in the unit if needed.
+Install dependencies in `.venv` and configure `.env` first. The service user
+must be able to read both and reach the printer.
+
+```sh
+chmod 600 /home/carlo/Desktop/hikkoiri/zettel/.env
+sudo cp zettel.service /etc/systemd/system/zettel.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now zettel
+sudo systemctl status zettel
+```
+
+Follow logs with `sudo journalctl -u zettel -f`. After editing the unit, run
+`sudo systemctl daemon-reload`; after changing `.env`, restart with
+`sudo systemctl restart zettel`.
+
+The website binds to `127.0.0.1` by default. To access it remotely, configure
+`WEB_HOST` deliberately and keep it on a trusted network; do not expose Flask's
+development server directly to the public internet.
+
 ## GitHub Actions secrets
 
 The only secret required by the current workflows is:
