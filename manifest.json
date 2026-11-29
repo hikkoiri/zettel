@@ -1,0 +1,43 @@
+{
+  "_metadata": {
+    "major_version": 2,
+    "minor_version": 1
+  },
+  "display_information": {
+    "name": "Zettel",
+    "description": "Print direct messages on a network receipt printer.",
+    "long_description": "Send a direct message with text, a qr: payload, or one image attachment to print it on a network receipt printer. The app does not read channel messages or store submitted content.",
+    "background_color": "#2D6A4F"
+  },
+  "features": {
+    "app_home": {
+      "home_tab_enabled": false,
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": false
+    },
+    "bot_user": {
+      "display_name": "Zettel",
+      "always_online": false
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "chat:write",
+        "files:read",
+        "im:history",
+        "reactions:write"
+      ]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false,
+    "event_subscriptions": {
+      "bot_events": [
+        "message.im"
+      ]
+    }
+  }
+}
