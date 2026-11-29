@@ -300,12 +300,58 @@ button:focus-visible {
 }
 
 @media (max-width: 480px) {
+  body {
+    background: #fff;
+  }
+
   .page {
-    padding: 16px;
+    display: block;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 0;
   }
 
   .print-panel {
-    padding: 20px 18px;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding:
+      max(16px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  #print-form {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  #text-fields {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  textarea {
+    flex: 1;
+    min-height: 0;
+    resize: none;
+    background-image: none;
+    line-height: 1.5;
+  }
+
+  button {
+    width: 100%;
+    margin: 14px 0 0;
   }
 
   .field-heading label {
