@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f1eee4">
+    <title>Zettel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <main class="page">
+      <section class="print-panel" aria-label="Print a note">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-list" aria-live="polite">
+              {% for category, message in messages %}
+                <p role="status" class="flash {{ category }}">{{ message }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <form id="print-form" method="post" enctype="multipart/form-data"
+              action="{{ url_for('print_message') }}">
+          <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+          <div class="mode-field">
+            <label for="print-mode">Print as</label>
+            <select id="print-mode" name="mode">
+              <option value="text">Text</option>
+              <option value="qr">QR code</option>
+              <option value="image">Image</option>
+            </select>
+          </div>
+
+          <div id="text-fields">
+            <div class="field-heading">
+              <label id="content-label" for="text">Zettel</label>
+              <output id="character-count" for="text" aria-label="Characters used"
+                      aria-live="off">0 / {{ max_text_length }}</output>
+            </div>
+            <textarea id="text" name="text" rows="8"
+                      maxlength="{{ max_text_length }}"
+                      placeholder="Write something to print…"
+                      required></textarea>
+          </div>
+
+          <div id="image-fields" hidden>
+            <label class="image-label" for="image-input">Choose an image</label>
+            <input id="image-input" name="image" type="file"
+                   accept=".jpg,.jpeg,image/png,image/jpeg,image/gif,image/bmp,image/webp"
+                   disabled>
+            <p class="image-help">
+              PNG, JPG/JPEG, GIF, BMP, or WebP. Images are resized to fit the printer.
+            </p>
+          </div>
+
+          <button id="print-button" type="submit">Print</button>
+        </form>
+      </section>
+    </main>
+    <div id="success-toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="error-modal" class="error-modal"
+            aria-labelledby="error-title" aria-describedby="error-message">
+      <div class="error-modal-content">
+        <p class="error-kicker">PRINT FAILED</p>
+        <h2 id="error-title">Zettel wasn't printed</h2>
+        <p id="error-message" class="error-message"></p>
+        <button id="close-error-modal" type="button">Close</button>
+      </div>
+    </dialog>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  </body>
+</html>
