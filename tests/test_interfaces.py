@@ -502,10 +502,10 @@ class SlackAppTests(unittest.TestCase):
             "create_socket_mode_handler",
             return_value=handler,
         ), patch.object(
-            self.runner.web_app,
-            "run",
-            side_effect=lambda **kwargs: web_started.set(),
-        ) as web_run, patch.object(
+            self.runner,
+            "serve",
+            side_effect=lambda _app, **kwargs: web_started.set(),
+        ) as web_server, patch.object(
             settings,
             "WEB_HOST",
             "127.0.0.1",
@@ -513,11 +513,10 @@ class SlackAppTests(unittest.TestCase):
             self.runner.main()
             self.assertTrue(web_started.wait(timeout=1))
 
-        web_run.assert_called_once_with(
+        web_server.assert_called_once_with(
+            self.runner.web_app,
             host="127.0.0.1",
             port=5500,
-            threaded=True,
-            use_reloader=False,
         )
         handler.start.assert_called_once_with()
 

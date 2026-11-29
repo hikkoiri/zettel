@@ -75,7 +75,7 @@ host's service manager or worker process:
 ```
 
 Use a restart policy so the process starts again if it stops. To run the bot
-and Flask website together instead, run:
+and website together, run:
 
 ```sh
 ./.venv/bin/python run.py
@@ -84,11 +84,12 @@ and Flask website together instead, run:
 This is a Bolt for Python app, so `slack deploy` is not the deployment command;
 run the Python process on your own always-on host.
 
-`run.py` also starts the Flask development server, which binds to localhost by
-default at <http://127.0.0.1:5000>. On the website, choose Text, QR code, or
-Image before printing. Images can be PNG, JPG/JPEG, GIF, BMP, or WebP. They are
-converted for the printer and resized to fit its width; there is no
-application-level upload-size or pixel-count limit.
+`run.py` serves the website with Waitress, a production WSGI server, binding to
+localhost by default at <http://127.0.0.1:5000>. You can also run the website
+alone with `./.venv/bin/python web_app.py`. On the website, choose Text, QR
+code, or Image before printing. Images can be PNG, JPG/JPEG, GIF, BMP, or
+WebP. They are converted for the printer and resized to fit its width; there is
+no application-level upload-size or pixel-count limit.
 
 In a direct message to the Slack bot, send normal text to print it as text.
 Start a message with `qr:` to print its remaining content as a QR code, for
@@ -118,8 +119,7 @@ Follow logs with `sudo journalctl -u zettel -f`. After editing the unit, run
 `sudo systemctl restart zettel`.
 
 The website binds to `127.0.0.1` by default. To access it remotely, configure
-`WEB_HOST` deliberately and keep it on a trusted network; do not expose Flask's
-development server directly to the public internet.
+`WEB_HOST` deliberately and keep it on a trusted network.
 
 ## GitHub Actions secrets
 

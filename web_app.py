@@ -13,6 +13,7 @@ from flask import (
     session,
     url_for,
 )
+from waitress import serve
 
 from printer_service import (
     MAX_TEXT_LENGTH,
@@ -90,4 +91,4 @@ def print_message():
 
 
 if __name__ == "__main__":
-    app.run(host=settings.WEB_HOST, port=settings.WEB_PORT)
+    serve(app, host=settings.WEB_HOST, port=settings.WEB_PORT)
