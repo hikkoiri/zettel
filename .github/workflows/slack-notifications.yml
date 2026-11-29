@@ -1,0 +1,29 @@
+name: Notify Slack on workflow failure
+
+on:
+  workflow_run:
+    workflows:
+      - Python CI
+      - merge dependency updates
+    types: [completed]
+
+permissions:
+  actions: read
+
+jobs:
+  notify:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send failure notification to Slack
+        uses: slackapi/slack-github-action@v4.1.0
+        with:
+          webhook: ${{ secrets.SLACK_PROD_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |
+              :x: *GitHub Actions workflow failed*
+              *Repository:* <${{ github.event.workflow_run.repository.html_url }}|${{ github.event.workflow_run.repository.full_name }}>
+              *Pipeline:* `${{ github.event.workflow_run.name }}`
+              *Branch:* `${{ github.event.workflow_run.head_branch }}`
+              :point_right: <${{ github.event.workflow_run.html_url }}|View run>

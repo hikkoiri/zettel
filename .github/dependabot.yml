@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    commit-message:
+      prefix: "chore"
+      prefix-development: "chore"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+  # Keep Dependabot commits in the repo's Conventional Commits style.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    commit-message:
+      prefix: "chore"
+    schedule:
+      interval: "weekly"
