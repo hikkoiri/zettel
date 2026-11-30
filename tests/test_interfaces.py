@@ -135,6 +135,27 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b'accept=".jpg,.jpeg,image/png,image/jpeg', response.data)
         self.assertIn(b"PNG, JPG/JPEG", response.data)
 
+    def test_shopping_list_is_in_print_mode_dropdown_without_separate_link(self):
+        response = web_app.app.test_client().get("/")
+
+        self.assertIn(
+            b'<option value="shopping-list">Shopping list</option>',
+            response.data,
+        )
+        self.assertNotIn(b'class="shopping-list-link"', response.data)
+
+    def test_shopping_list_dropdown_mode_opens_shopping_page(self):
+        client = web_app.app.test_client()
+        token = self._csrf_token(client)
+
+        response = client.post(
+            "/print",
+            data={"mode": "shopping-list", "csrf_token": token},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/shopping-list")
+
     def test_ajax_image_upload_above_old_limit_is_accepted(self):
         client = web_app.app.test_client()
         image_data = b"x" * (5 * 1024 * 1024 + 1)
@@ -168,6 +189,76 @@ class WebAppTests(unittest.TestCase):
         )
         print_image.assert_called_once()
         self.assertEqual(captured_images, [image_data])
+
+    def test_shopping_list_page_displays_saved_items(self):
+        client = web_app.app.test_client()
+        with patch(
+            "web_app.shopping_list_service.list_items",
+            return_value=[{"id": 1, "name": "Apples"}],
+        ):
+            response = client.get("/shopping-list")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Shopping list", response.data)
+        self.assertIn(b"Apples", response.data)
+        self.assertIn(b"Print shopping list", response.data)
+        self.assertIn(b'aria-label="Grocery item"', response.data)
+        self.assertNotIn(b"Items stay on your list after printing.", response.data)
+        self.assertNotIn(b"Add a grocery", response.data)
+
+    def test_shopping_list_add_requires_csrf_token(self):
+        client = web_app.app.test_client()
+        with patch("web_app.shopping_list_service.add_item") as add_item:
+            response = client.post(
+                "/shopping-list/add",
+                data={"name": "Apples"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        add_item.assert_not_called()
+
+    def test_shopping_list_add_saves_item(self):
+        client = web_app.app.test_client()
+        token = self._csrf_token(client)
+        with patch("web_app.shopping_list_service.add_item") as add_item:
+            response = client.post(
+                "/shopping-list/add",
+                data={"name": "Apples", "csrf_token": token},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        add_item.assert_called_once_with("Apples")
+
+    def test_shopping_list_prints_saved_items_without_clearing_them(self):
+        client = web_app.app.test_client()
+        token = self._csrf_token(client)
+        items = [
+            {"id": 1, "name": "Apples"},
+            {"id": 2, "name": "Bread"},
+        ]
+        with patch(
+            "web_app.shopping_list_service.list_items",
+            return_value=items,
+        ), patch("web_app.print_shopping_list") as print_list:
+            response = client.post(
+                "/shopping-list/print",
+                data={"csrf_token": token},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        print_list.assert_called_once_with(["Apples", "Bread"])
+
+    def test_shopping_list_remove_deletes_selected_item(self):
+        client = web_app.app.test_client()
+        token = self._csrf_token(client)
+        with patch("web_app.shopping_list_service.remove_item") as remove_item:
+            response = client.post(
+                "/shopping-list/remove/12",
+                data={"csrf_token": token},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        remove_item.assert_called_once_with(12)
 
 
 class SlackAppTests(unittest.TestCase):
@@ -492,6 +583,140 @@ class SlackAppTests(unittest.TestCase):
 
         handler_factory.assert_called_once_with(self.slack_app.app, "xapp-test")
         self.assertIs(handler, handler_factory.return_value)
+
+    def test_slack_app_home_shows_saved_items_and_controls(self):
+        client = Mock()
+        with patch.object(
+            self.slack_app.shopping_list_service,
+            "list_items",
+            return_value=[{"id": 7, "name": "Apples"}],
+        ):
+            self.slack_app.handle_app_home_opened(
+                {"tab": "home", "user": "U_TEST"},
+                client,
+            )
+
+        view = client.views_publish.call_args.kwargs["view"]
+        self.assertEqual(view["type"], "home")
+        blocks = view["blocks"]
+        self.assertTrue(
+            any(
+                block.get("text", {}).get("text") == "Apples"
+                for block in blocks
+            )
+        )
+        action_ids = [
+            element["action_id"]
+            for block in blocks
+            for element in block.get("elements", [])
+            if "action_id" in element
+        ]
+        self.assertIn("shopping_add_item", action_ids)
+        self.assertIn("shopping_print_list", action_ids)
+        self.assertIn("shopping_remove_item", [
+            block["accessory"]["action_id"]
+            for block in blocks
+            if "accessory" in block
+        ])
+
+    def test_slack_app_home_add_button_opens_grocery_modal(self):
+        ack, client = Mock(), Mock()
+        self.slack_app.open_shopping_add_modal(
+            ack,
+            {"trigger_id": "trigger-test"},
+            client,
+        )
+
+        ack.assert_called_once_with()
+        client.views_open.assert_called_once()
+        self.assertEqual(
+            client.views_open.call_args.kwargs["view"]["callback_id"],
+            "shopping_add_item_modal",
+        )
+
+    def test_slack_add_modal_saves_item_and_refreshes_home(self):
+        ack, client = Mock(), Mock()
+        body = {"user": {"id": "U_TEST"}}
+        view = {
+            "state": {
+                "values": {
+                    "shopping_item": {
+                        "name": {"value": "Apples"},
+                    }
+                }
+            }
+        }
+        with patch.object(
+            self.slack_app.shopping_list_service,
+            "add_item",
+        ) as add_item, patch.object(
+            self.slack_app,
+            "_publish_shopping_home",
+        ) as publish_home:
+            self.slack_app.handle_shopping_add_submission(
+                ack,
+                body,
+                view,
+                client,
+            )
+
+        ack.assert_called_once_with()
+        add_item.assert_called_once_with("Apples")
+        publish_home.assert_called_once_with(
+            client,
+            "U_TEST",
+            notice="Grocery item added.",
+        )
+
+    def test_slack_app_home_prints_saved_items_without_clearing_them(self):
+        ack, client = Mock(), Mock()
+        body = {"user": {"id": "U_TEST"}}
+        with patch.object(
+            self.slack_app.shopping_list_service,
+            "list_items",
+            return_value=[
+                {"id": 1, "name": "Apples"},
+                {"id": 2, "name": "Bread"},
+            ],
+        ), patch.object(
+            self.slack_app,
+            "print_shopping_list",
+        ) as print_list, patch.object(
+            self.slack_app,
+            "_publish_shopping_home",
+        ) as publish_home:
+            self.slack_app.print_shopping_list_from_home(ack, body, client)
+
+        ack.assert_called_once_with()
+        print_list.assert_called_once_with(["Apples", "Bread"])
+        publish_home.assert_called_once_with(
+            client,
+            "U_TEST",
+            notice="Shopping list printed. Items remain saved on your list.",
+        )
+
+    def test_slack_app_home_removes_selected_item(self):
+        ack, client = Mock(), Mock()
+        body = {
+            "user": {"id": "U_TEST"},
+            "actions": [{"value": "7"}],
+        }
+        with patch.object(
+            self.slack_app.shopping_list_service,
+            "remove_item",
+        ) as remove_item, patch.object(
+            self.slack_app,
+            "_publish_shopping_home",
+        ) as publish_home:
+            self.slack_app.remove_shopping_item_from_home(ack, body, client)
+
+        ack.assert_called_once_with()
+        remove_item.assert_called_once_with(7)
+        publish_home.assert_called_once_with(
+            client,
+            "U_TEST",
+            notice="Grocery item removed.",
+        )
 
     def test_runner_starts_web_and_socket_mode(self):
         handler = Mock()

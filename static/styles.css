@@ -299,6 +299,135 @@ button:focus-visible {
   background: #812f27;
 }
 
+.shopping-back-link {
+  color: var(--green-dark);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.shopping-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.shopping-back-link {
+  align-self: flex-start;
+}
+
+.shopping-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.shopping-heading h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.shopping-heading span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.shopping-add-form {
+  margin-top: 20px;
+}
+
+.shopping-add-row {
+  display: flex;
+  gap: 8px;
+}
+
+.shopping-add-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e4e0d5;
+  border-radius: 0;
+  background: #fffef9;
+  color: var(--ink);
+}
+
+.shopping-add-row input:focus {
+  border-color: #72937d;
+  outline: 3px solid rgba(45, 106, 79, 0.1);
+}
+
+.shopping-add-row button {
+  min-height: 42px;
+  margin: 0;
+}
+
+.shopping-items {
+  flex: 1;
+  min-height: 0;
+  max-height: 45vh;
+  margin-top: 18px;
+  overflow: auto;
+}
+
+.shopping-items ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shopping-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e8e3d8;
+}
+
+.shopping-item-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shopping-item form {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.shopping-remove-button {
+  min-height: 34px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid #d8b8b0;
+  background: transparent;
+  color: #863a2e;
+  font-size: 12px;
+}
+
+.shopping-remove-button:hover {
+  background: #fbefec;
+  color: #863a2e;
+}
+
+.shopping-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.shopping-print-form {
+  margin-top: 16px;
+}
+
+.shopping-print-form button {
+  width: 100%;
+  margin: 0;
+}
+
 @media (max-width: 480px) {
   body {
     background: #fff;
@@ -332,6 +461,15 @@ button:focus-visible {
     flex: 1;
     flex-direction: column;
     min-height: 0;
+  }
+
+  .shopping-panel {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .shopping-items {
+    max-height: none;
   }
 
   #text-fields {

@@ -52,6 +52,19 @@ def print_text(text: str) -> None:
         printer.cut()
 
 
+def print_shopping_list(items: list[str]) -> None:
+    """Print a shopping list without removing its saved items."""
+    cleaned_items = [_clean_text(item) for item in items]
+    if not cleaned_items:
+        raise ValueError("Your shopping list is empty.")
+
+    with _network_printer() as printer:
+        printer.text("Shopping list\n\n")
+        for item in cleaned_items:
+            printer.text(f"[ ] {item}\n")
+        printer.cut()
+
+
 def print_qr_code(content: str) -> None:
     """Print a QR code containing validated text."""
     cleaned = _clean_text(content)

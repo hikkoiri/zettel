@@ -32,14 +32,16 @@ if (
       `${Array.from(textField.value).length} / ${textField.maxLength}`;
   };
   const updatePrintMode = () => {
+    const shoppingListMode = modeSelector.value === "shopping-list";
     const imageMode = modeSelector.value === "image";
     const qrMode = modeSelector.value === "qr";
-    textFields.hidden = imageMode;
+    textFields.hidden = imageMode || shoppingListMode;
     imageFields.hidden = !imageMode;
-    textField.disabled = imageMode;
-    textField.required = !imageMode;
+    textField.disabled = imageMode || shoppingListMode;
+    textField.required = !imageMode && !shoppingListMode;
     imageInput.disabled = !imageMode;
     imageInput.required = imageMode;
+    printButton.disabled = shoppingListMode;
     contentLabel.textContent = qrMode ? "QR code content" : "Zettel";
     textField.placeholder = qrMode
       ? "Enter text or a URL for the QR code…"
@@ -49,7 +51,13 @@ if (
   let toastTimer;
 
   textField.addEventListener("input", updateCharacterCount);
-  modeSelector.addEventListener("change", updatePrintMode);
+  modeSelector.addEventListener("change", () => {
+    if (modeSelector.value === "shopping-list") {
+      window.location.assign(modeSelector.dataset.shoppingListUrl);
+      return;
+    }
+    updatePrintMode();
+  });
   closeErrorModal.addEventListener("click", () => errorModal.close());
   errorModal.addEventListener("close", () => {
     if (modeSelector.value === "image") {

@@ -6,12 +6,12 @@
   "display_information": {
     "name": "Zettel",
     "description": "Print direct messages on a network receipt printer.",
-    "long_description": "Send a direct message with text, a qr: payload, or one image attachment to print it on a network receipt printer. The app does not read channel messages or store submitted content.",
+    "long_description": "Print text, QR codes, and supported images to a network receipt printer from the web interface or a Slack direct message. Add and manage groceries in a shared shopping list using the website or Slack App Home, then print the list whenever you shop. Your saved items remain available after printing.",
     "background_color": "#2D6A4F"
   },
   "features": {
     "app_home": {
-      "home_tab_enabled": false,
+      "home_tab_enabled": true,
       "messages_tab_enabled": true,
       "messages_tab_read_only_enabled": false
     },
@@ -34,9 +34,13 @@
     "org_deploy_enabled": false,
     "socket_mode_enabled": true,
     "token_rotation_enabled": false,
+    "interactivity": {
+      "is_enabled": true
+    },
     "event_subscriptions": {
       "bot_events": [
-        "message.im"
+        "message.im",
+        "app_home_opened"
       ]
     }
   }

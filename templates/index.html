@@ -26,10 +26,12 @@
           <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
           <div class="mode-field">
             <label for="print-mode">Print as</label>
-            <select id="print-mode" name="mode">
+            <select id="print-mode" name="mode"
+                    data-shopping-list-url="{{ url_for('shopping_list_page') }}">
               <option value="text">Text</option>
               <option value="qr">QR code</option>
               <option value="image">Image</option>
+              <option value="shopping-list">Shopping list</option>
             </select>
           </div>
 

@@ -1,6 +1,7 @@
 import hmac
 import logging
 import secrets
+import sqlite3
 
 from escpos.exceptions import Error as EscposError
 from flask import (
@@ -19,8 +20,10 @@ from printer_service import (
     MAX_TEXT_LENGTH,
     print_image,
     print_qr_code,
+    print_shopping_list,
     print_text,
 )
+import shopping_list_service
 import settings
 
 
@@ -35,6 +38,12 @@ def _is_ajax_request() -> bool:
     return request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
 
+def _valid_csrf_token() -> bool:
+    csrf_token = session.get("csrf_token", "")
+    submitted_token = request.form.get("csrf_token", "")
+    return bool(csrf_token) and hmac.compare_digest(csrf_token, submitted_token)
+
+
 @app.get("/")
 def index():
     session.setdefault("csrf_token", secrets.token_urlsafe(32))
@@ -44,12 +53,78 @@ def index():
     )
 
 
+@app.get("/shopping-list")
+def shopping_list_page():
+    session.setdefault("csrf_token", secrets.token_urlsafe(32))
+    return render_template(
+        "shopping_list.html",
+        items=shopping_list_service.list_items(),
+        max_item_length=shopping_list_service.MAX_ITEM_LENGTH,
+    )
+
+
+@app.post("/shopping-list/add")
+def add_shopping_item():
+    if not _valid_csrf_token():
+        flash("The form expired. Reload the page and try again.", "error")
+        return redirect(url_for("shopping_list_page"))
+
+    try:
+        shopping_list_service.add_item(request.form.get("name", ""))
+    except ValueError as error:
+        flash(str(error), "error")
+    except sqlite3.Error:
+        logger.exception("Could not save a shopping list item")
+        flash("Could not save the grocery item. Try again.", "error")
+    else:
+        flash("Grocery item added.", "success")
+    return redirect(url_for("shopping_list_page"))
+
+
+@app.post("/shopping-list/remove/<int:item_id>")
+def remove_shopping_item(item_id: int):
+    if not _valid_csrf_token():
+        flash("The form expired. Reload the page and try again.", "error")
+        return redirect(url_for("shopping_list_page"))
+
+    try:
+        shopping_list_service.remove_item(item_id)
+    except ValueError as error:
+        flash(str(error), "error")
+    except sqlite3.Error:
+        logger.exception("Could not remove a shopping list item")
+        flash("Could not remove the grocery item. Try again.", "error")
+    else:
+        flash("Grocery item removed.", "success")
+    return redirect(url_for("shopping_list_page"))
+
+
+@app.post("/shopping-list/print")
+def print_saved_shopping_list():
+    if not _valid_csrf_token():
+        flash("The form expired. Reload the page and try again.", "error")
+        return redirect(url_for("shopping_list_page"))
+
+    try:
+        items = shopping_list_service.list_items()
+        print_shopping_list([item["name"] for item in items])
+    except ValueError as error:
+        flash(str(error), "error")
+    except sqlite3.Error:
+        logger.exception("Could not load the shopping list for printing")
+        flash("Could not load the shopping list. Try again.", "error")
+    except (OSError, EscposError) as error:
+        logger.exception("Could not print the shopping list")
+        flash(str(error) or "Could not reach the printer.", "error")
+    else:
+        flash("Shopping list printed. Items remain saved on your list.", "success")
+    return redirect(url_for("shopping_list_page"))
+
+
 @app.post("/print")
 def print_message():
     is_ajax_request = _is_ajax_request()
-    csrf_token = session.get("csrf_token", "")
-    submitted_token = request.form.get("csrf_token", "")
-    if not csrf_token or not hmac.compare_digest(csrf_token, submitted_token):
+    if not _valid_csrf_token():
         if is_ajax_request:
             return jsonify(error="The form expired. Reload the page and try again."), 400
         flash("The form expired. Reload the page and try again.", "error")
@@ -57,6 +132,9 @@ def print_message():
 
     text = request.form.get("text", "")
     mode = request.form.get("mode", "text")
+    if mode == "shopping-list":
+        return redirect(url_for("shopping_list_page"))
+
     try:
         if mode == "text":
             print_text(text)

@@ -25,6 +25,21 @@ class PrinterServiceTests(unittest.TestCase):
         printer.close.assert_called_once_with()
 
     @patch("printer_service.Network")
+    def test_prints_shopping_list_items_and_cuts(self, network):
+        printer_service.print_shopping_list(["Milk", "Eggs"])
+
+        printer = network.return_value
+        printer.text.assert_has_calls(
+            [
+                call("Shopping list\n\n"),
+                call("[ ] Milk\n"),
+                call("[ ] Eggs\n"),
+            ]
+        )
+        printer.cut.assert_called_once_with()
+        printer.close.assert_called_once_with()
+
+    @patch("printer_service.Network")
     def test_removes_printer_control_characters(self, network):
         printer_service.print_text("hello\x1bworld")
 
@@ -125,6 +140,13 @@ class PrinterServiceTests(unittest.TestCase):
                 with self.subTest(text_length=len(text)):
                     with self.assertRaises(ValueError):
                         printer_service.print_text(text)
+
+            network.assert_not_called()
+
+    def test_rejects_empty_shopping_list_before_connecting(self):
+        with patch("printer_service.Network") as network:
+            with self.assertRaisesRegex(ValueError, "shopping list is empty"):
+                printer_service.print_shopping_list([])
 
             network.assert_not_called()
 

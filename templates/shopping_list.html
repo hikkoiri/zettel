@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f1eee4" media="(min-width: 481px)">
+    <meta name="theme-color" content="#ffffff" media="(max-width: 480px)">
+    <title>Shopping list · Zettel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <main class="page">
+      <section class="print-panel shopping-panel" aria-labelledby="shopping-title">
+        <a class="shopping-back-link" href="{{ url_for('index') }}">Back to printing</a>
+        <div class="shopping-heading">
+          <h1 id="shopping-title">Shopping list</h1>
+          <span>{{ items|length }} items</span>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-list" aria-live="polite">
+              {% for category, message in messages %}
+                <p role="status" class="flash {{ category }}">{{ message }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <form class="shopping-add-form" method="post"
+              action="{{ url_for('add_shopping_item') }}">
+          <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+          <div class="shopping-add-row">
+            <input id="shopping-item" name="name" type="text"
+                   maxlength="{{ max_item_length }}"
+                   placeholder="For example, apples"
+                   aria-label="Grocery item" required>
+            <button type="submit">Add</button>
+          </div>
+        </form>
+
+        <div class="shopping-items">
+          {% if items %}
+            <ul>
+              {% for item in items %}
+                <li class="shopping-item">
+                  <span class="shopping-item-name">{{ item.name }}</span>
+                  <form method="post"
+                        action="{{ url_for('remove_shopping_item', item_id=item.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+                    <button class="shopping-remove-button" type="submit"
+                            aria-label="Remove {{ item.name }}">Remove</button>
+                  </form>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="shopping-empty">Your shopping list is empty.</p>
+          {% endif %}
+        </div>
+
+        <form class="shopping-print-form" method="post"
+              action="{{ url_for('print_saved_shopping_list') }}">
+          <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+          <button type="submit" {% if not items %}disabled{% endif %}>
+            Print shopping list
+          </button>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

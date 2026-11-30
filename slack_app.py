@@ -1,6 +1,7 @@
 import logging
 import re
 import shutil
+import sqlite3
 import tempfile
 from typing import BinaryIO
 from urllib.error import URLError
@@ -15,8 +16,10 @@ from slack_sdk.errors import SlackApiError
 from printer_service import (
     print_image,
     print_qr_code,
+    print_shopping_list,
     print_text,
 )
+import shopping_list_service
 import settings
 
 
@@ -29,6 +32,7 @@ SLACK_QR_PREFIX = "qr:"
 SLACK_LINK_PATTERN = re.compile(
     r"<((?:https?://|mailto:)[^>|]+)(?:\|[^>]*)?>"
 )
+MAX_HOME_ITEMS = 90
 
 
 def _replace_processing_reaction(client, reaction, name):
@@ -38,6 +42,157 @@ def _replace_processing_reaction(client, reaction, name):
 
 def _plain_slack_text(text):
     return SLACK_LINK_PATTERN.sub(r"\1", text)
+
+
+def _shopping_home_view(items, notice=None):
+    blocks = [
+        {
+            "type": "header",
+            "text": {"type": "plain_text", "text": "Shopping list"},
+        },
+        {
+            "type": "actions",
+            "block_id": "shopping_list_controls",
+            "elements": [
+                {
+                    "type": "button",
+                    "action_id": "shopping_add_item",
+                    "text": {"type": "plain_text", "text": "Add grocery"},
+                },
+                {
+                    "type": "button",
+                    "action_id": "shopping_print_list",
+                    "style": "primary",
+                    "text": {"type": "plain_text", "text": "Print list"},
+                },
+            ],
+        },
+        {
+            "type": "context",
+            "elements": [
+                {
+                    "type": "plain_text",
+                    "text": "Shared with the website. Printing keeps items saved.",
+                }
+            ],
+        },
+    ]
+    if notice:
+        blocks.append(
+            {
+                "type": "section",
+                "text": {"type": "plain_text", "text": notice[:3000]},
+            }
+        )
+
+    if items is None:
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "plain_text",
+                    "text": "The saved shopping list could not be loaded.",
+                },
+            }
+        )
+    elif not items:
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "plain_text",
+                    "text": "Your list is empty. Add a grocery to get started.",
+                },
+            }
+        )
+    else:
+        for item in items[:MAX_HOME_ITEMS]:
+            blocks.append(
+                {
+                    "type": "section",
+                    "text": {"type": "plain_text", "text": item["name"]},
+                    "accessory": {
+                        "type": "button",
+                        "action_id": "shopping_remove_item",
+                        "value": str(item["id"]),
+                        "text": {"type": "plain_text", "text": "Remove"},
+                        "confirm": {
+                            "title": {
+                                "type": "plain_text",
+                                "text": "Remove grocery?",
+                            },
+                            "text": {
+                                "type": "plain_text",
+                                "text": f"Remove {item['name']} from your list?",
+                            },
+                            "confirm": {
+                                "type": "plain_text",
+                                "text": "Remove",
+                            },
+                            "deny": {"type": "plain_text", "text": "Keep"},
+                        },
+                    },
+                }
+            )
+        if len(items) > MAX_HOME_ITEMS:
+            blocks.append(
+                {
+                    "type": "context",
+                    "elements": [
+                        {
+                            "type": "plain_text",
+                            "text": (
+                                f"Showing {MAX_HOME_ITEMS} of {len(items)} items. "
+                                "Use the website to manage the full list."
+                            ),
+                        }
+                    ],
+                }
+            )
+
+    return {
+        "type": "home",
+        "callback_id": "shopping_list_home",
+        "blocks": blocks,
+    }
+
+
+def _publish_shopping_home(client, user_id, notice=None):
+    try:
+        items = shopping_list_service.list_items()
+    except sqlite3.Error:
+        logger.exception("Could not load the saved shopping list for Slack")
+        items = None
+    client.views_publish(
+        user_id=user_id,
+        view=_shopping_home_view(items, notice),
+    )
+
+
+def _shopping_add_modal():
+    return {
+        "type": "modal",
+        "callback_id": "shopping_add_item_modal",
+        "title": {"type": "plain_text", "text": "Add grocery"},
+        "submit": {"type": "plain_text", "text": "Add"},
+        "close": {"type": "plain_text", "text": "Cancel"},
+        "blocks": [
+            {
+                "type": "input",
+                "block_id": "shopping_item",
+                "label": {"type": "plain_text", "text": "Grocery"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "name",
+                    "max_length": shopping_list_service.MAX_ITEM_LENGTH,
+                    "placeholder": {
+                        "type": "plain_text",
+                        "text": "For example, apples",
+                    },
+                },
+            }
+        ],
+    }
 
 
 def _validate_slack_file_url(url):
@@ -118,6 +273,90 @@ def _post_error(client, event, error_message):
         thread_ts=event["ts"],
         text=f"```{safe_message}```",
     )
+
+
+@app.event("app_home_opened")
+def handle_app_home_opened(event, client):
+    if event.get("tab") == "home":
+        _publish_shopping_home(client, event["user"])
+
+
+@app.action("shopping_add_item")
+def open_shopping_add_modal(ack, body, client):
+    ack()
+    client.views_open(
+        trigger_id=body["trigger_id"],
+        view=_shopping_add_modal(),
+    )
+
+
+@app.view("shopping_add_item_modal")
+def handle_shopping_add_submission(ack, body, view, client):
+    item_name = view["state"]["values"]["shopping_item"]["name"].get("value")
+    try:
+        shopping_list_service.add_item(item_name)
+    except ValueError as error:
+        ack(
+            response_action="errors",
+            errors={"shopping_item": str(error)},
+        )
+        return
+    except sqlite3.Error:
+        logger.exception("Could not save a grocery item from Slack")
+        ack(
+            response_action="errors",
+            errors={"shopping_item": "Could not save the grocery item. Try again."},
+        )
+        return
+
+    ack()
+    _publish_shopping_home(
+        client,
+        body["user"]["id"],
+        notice="Grocery item added.",
+    )
+
+
+@app.action("shopping_remove_item")
+def remove_shopping_item_from_home(ack, body, client):
+    ack()
+    user_id = body["user"]["id"]
+    try:
+        item_id = int(body["actions"][0].get("value", ""))
+    except (TypeError, ValueError):
+        _publish_shopping_home(client, user_id, notice="Choose a valid grocery item.")
+        return
+
+    try:
+        shopping_list_service.remove_item(item_id)
+    except ValueError as error:
+        notice = str(error)
+    except sqlite3.Error:
+        logger.exception("Could not remove a grocery item from Slack")
+        notice = "Could not remove the grocery item. Try again."
+    else:
+        notice = "Grocery item removed."
+    _publish_shopping_home(client, user_id, notice=notice)
+
+
+@app.action("shopping_print_list")
+def print_shopping_list_from_home(ack, body, client):
+    ack()
+    user_id = body["user"]["id"]
+    try:
+        items = shopping_list_service.list_items()
+        print_shopping_list([item["name"] for item in items])
+    except ValueError as error:
+        notice = str(error)
+    except sqlite3.Error:
+        logger.exception("Could not load shopping list for Slack printing")
+        notice = "Could not load the shopping list. Try again."
+    except (OSError, EscposError) as error:
+        logger.exception("Could not print the shopping list from Slack")
+        notice = str(error) or "Could not reach the printer."
+    else:
+        notice = "Shopping list printed. Items remain saved on your list."
+    _publish_shopping_home(client, user_id, notice=notice)
 
 
 @app.event("message")

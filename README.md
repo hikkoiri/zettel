@@ -4,7 +4,7 @@
 
 This app sends text, QR codes, and images to a network receipt printer through
 either a local Flask page or a direct message to the Slack bot. Both interfaces
-use the same printer configuration.
+use the same printer configuration and shared, persistent shopping list.
 
 ## Installation
 
@@ -45,10 +45,10 @@ The printer uses python-escpos's default network port.
 1. Open [Your Apps](https://api.slack.com/apps), select **Create New App** >
    **From an app manifest**, choose your workspace, and paste the contents of
    [`manifest.json`](./manifest.json).
-2. The manifest enables Socket Mode, the App Home Messages tab, and the bot
+2. The manifest enables Socket Mode, App Home, interactivity, and the bot
    scopes it needs, including `files:read` for image attachments. If changing
    an existing app, open **App Manifest**, apply the updated manifest, then
-   reinstall the app to grant any new scopes.
+   reinstall the app to grant any new scopes and event subscriptions.
 3. Get `SLACK_BOT_TOKEN` (`xoxb-...`) from **OAuth & Permissions** >
    **OAuth Tokens for Your Workspace**. Install the app to your workspace first
    if the token is not shown.
@@ -91,6 +91,13 @@ code, or Image before printing. Images can be PNG, JPG/JPEG, GIF, BMP, or
 WebP. They are converted for the printer and resized to fit its width; there is
 no application-level upload-size or pixel-count limit.
 
+Open **Shopping list** on the website to add or remove groceries and print the
+list. In Slack, open the app's **Home** tab to use **Add grocery**, **Remove**,
+and **Print list**. The website and Slack share one list, stored in the
+`shopping_list.db` file beside the app. Printing leaves items saved; remove
+them explicitly when you no longer need them. Back up this database file if
+you want to preserve the list when moving or reinstalling the service.
+
 In a direct message to the Slack bot, send normal text to print it as text.
 Start a message with `qr:` to print its remaining content as a QR code, for
 example `qr: https://example.com`. Attach one supported image to print it.
@@ -102,12 +109,13 @@ failure. Error details are posted in a code block in the message thread.
 
 The sample [zettel.service](./zettel.service) runs the Slack bot and website as
 the Linux user `carlo`. It assumes the project is installed at
-`/home/carlo/Desktop/hikkoiri/zettel`; update the paths in the unit if needed.
-Install dependencies in `.venv` and configure `.env` first. The service user
-must be able to read both and reach the printer.
+`/home/carlo/Desktop/zettel`; update the paths in the unit if needed. Install
+dependencies in `.venv` and configure `.env` first. The service user must be
+able to read `.env`, write to the project directory (for the shopping-list
+database), and reach the printer.
 
 ```sh
-chmod 600 /home/carlo/Desktop/hikkoiri/zettel/.env
+chmod 600 /home/carlo/Desktop/zettel/.env
 sudo cp zettel.service /etc/systemd/system/zettel.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now zettel
