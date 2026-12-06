@@ -47,9 +47,17 @@ class PrinterServiceTests(unittest.TestCase):
         printer_service.print_text("note", copies=2, cut_after_print=False)
 
         printer = network.return_value
-        self.assertEqual(printer.text.call_count, 2)
+        self.assertEqual(
+            printer.mock_calls,
+            [
+                call.text("note"),
+                call.text("\n\n"),
+                call.text("note"),
+                call.text("\n\n"),
+                call.close(),
+            ],
+        )
         printer.cut.assert_not_called()
-        printer.close.assert_called_once_with()
 
     @patch("printer_service.Network")
     def test_prints_shopping_list_items_and_cuts(self, network):

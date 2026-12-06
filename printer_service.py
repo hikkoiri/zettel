@@ -66,6 +66,8 @@ def _print_copies(
         print_copy()
         if cut_after_print:
             printer.cut()
+        else:
+            printer.text("\n\n")
 
 
 def print_text(

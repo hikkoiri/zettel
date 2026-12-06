@@ -93,6 +93,7 @@ no application-level upload-size or pixel-count limit.
 
 Web print forms let you choose 1–20 copies and whether to cut after printing.
 Cutting is enabled by default; when enabled, the printer cuts after each copy.
+When cutting is disabled, a blank line is added after each copy.
 These options are available for text, QR codes, images, and the shopping list.
 
 Open **Shopping list** on the website to add or remove groceries and print the
