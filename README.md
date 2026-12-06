@@ -94,14 +94,17 @@ no application-level upload-size or pixel-count limit.
 Web print forms let you choose 1–20 copies and whether to cut after printing.
 Cutting is enabled by default; when enabled, the printer cuts after each copy.
 These options are available for text, QR codes, images, and the shopping list.
-Slack printing remains one copy with cutting enabled.
 
 Open **Shopping list** on the website to add or remove groceries and print the
 list. In Slack, open the app's **Home** tab to use **Add grocery**, **Remove**,
-and **Print list**. The website and Slack share one list, stored in the
-`shopping_list.db` file beside the app. Printing leaves items saved; remove
-them explicitly when you no longer need them. Back up this database file if
-you want to preserve the list when moving or reinstalling the service.
+**Print list**, and **Print settings**. The settings modal saves copies (1–20)
+and cut-after-print preferences per Slack user; those settings apply to that
+user's direct-message and shopping-list prints. New users default to one copy
+with cutting enabled. The website and Slack share one shopping list, and both
+the list and Slack preferences are stored in the `shopping_list.db` file
+beside the app. Printing leaves list items saved; remove them explicitly when
+you no longer need them. Back up this database file when moving or
+reinstalling the service.
 
 In a direct message to the Slack bot, send normal text to print it as text.
 Start a message with `qr:` to print its remaining content as a QR code, for

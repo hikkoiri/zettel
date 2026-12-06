@@ -373,17 +373,36 @@ class SlackAppTests(unittest.TestCase):
         cls.slack_app = slack_app
         cls.runner = run
 
+    def setUp(self):
+        self.preferences_patcher = patch.object(
+            self.slack_app.slack_print_preferences,
+            "get_preferences",
+            return_value={"copies": 1, "cut_after_print": True},
+        )
+        self.preferences_patcher.start()
+        self.addCleanup(self.preferences_patcher.stop)
+
     def test_slack_direct_message_acknowledges_prints_without_reply(self):
         ack, client = Mock(), Mock()
         with patch.object(self.slack_app, "print_text") as print_text:
             self.slack_app.handle_message(
-                {"channel_type": "im", "channel": "D_TEST", "ts": "123.456", "text": "note"},
+                {
+                    "channel_type": "im",
+                    "channel": "D_TEST",
+                    "ts": "123.456",
+                    "text": "note",
+                    "user": "U_TEST",
+                },
                 ack,
                 client,
             )
 
         ack.assert_called_once_with()
-        print_text.assert_called_once_with("note")
+        print_text.assert_called_once_with(
+            "note",
+            copies=1,
+            cut_after_print=True,
+        )
         self.assertEqual(
             client.method_calls,
             [
@@ -405,6 +424,31 @@ class SlackAppTests(unittest.TestCase):
             ],
         )
 
+    def test_slack_direct_message_uses_saved_print_preferences(self):
+        ack, client = Mock(), Mock()
+        with patch.object(
+            self.slack_app.slack_print_preferences,
+            "get_preferences",
+            return_value={"copies": 4, "cut_after_print": False},
+        ), patch.object(self.slack_app, "print_text") as print_text:
+            self.slack_app.handle_message(
+                {
+                    "channel_type": "im",
+                    "channel": "D_TEST",
+                    "ts": "123.456",
+                    "text": "note",
+                    "user": "U_TEST",
+                },
+                ack,
+                client,
+            )
+
+        print_text.assert_called_once_with(
+            "note",
+            copies=4,
+            cut_after_print=False,
+        )
+
     def test_slack_qr_prefix_prints_a_qr_code(self):
         ack, client = Mock(), Mock()
         with patch.object(self.slack_app, "print_qr_code") as print_qr_code:
@@ -414,12 +458,17 @@ class SlackAppTests(unittest.TestCase):
                     "channel": "D_TEST",
                     "ts": "123.456",
                     "text": "qr: <https://example.com/path?a=1&b=2|example link>",
+                    "user": "U_TEST",
                 },
                 ack,
                 client,
             )
 
-        print_qr_code.assert_called_once_with("https://example.com/path?a=1&b=2")
+        print_qr_code.assert_called_once_with(
+            "https://example.com/path?a=1&b=2",
+            copies=1,
+            cut_after_print=True,
+        )
         client.reactions_add.assert_any_call(
             name="white_check_mark",
             channel="D_TEST",
@@ -435,12 +484,17 @@ class SlackAppTests(unittest.TestCase):
                     "channel": "D_TEST",
                     "ts": "123.456",
                     "text": "Visit <https://example.com|example link>",
+                    "user": "U_TEST",
                 },
                 ack,
                 client,
             )
 
-        print_text.assert_called_once_with("Visit https://example.com")
+        print_text.assert_called_once_with(
+            "Visit https://example.com",
+            copies=1,
+            cut_after_print=True,
+        )
 
     def test_slack_image_attachment_is_downloaded_and_printed(self):
         ack, client = Mock(), Mock()
@@ -458,13 +512,18 @@ class SlackAppTests(unittest.TestCase):
                     "text": "",
                     "subtype": "file_share",
                     "files": [{"id": "F_TEST"}],
+                    "user": "U_TEST",
                 },
                 ack,
                 client,
             )
 
         download_image.assert_called_once_with(client, {"id": "F_TEST"})
-        print_image.assert_called_once_with(image_data)
+        print_image.assert_called_once_with(
+            image_data,
+            copies=1,
+            cut_after_print=True,
+        )
         client.reactions_add.assert_any_call(
             name="white_check_mark",
             channel="D_TEST",
@@ -557,7 +616,13 @@ class SlackAppTests(unittest.TestCase):
             side_effect=ValueError("Invalid text."),
         ):
             self.slack_app.handle_message(
-                {"channel_type": "im", "channel": "D_TEST", "ts": "123.456", "text": ""},
+                {
+                    "channel_type": "im",
+                    "channel": "D_TEST",
+                    "ts": "123.456",
+                    "text": "",
+                    "user": "U_TEST",
+                },
                 ack,
                 client,
             )
@@ -596,7 +661,13 @@ class SlackAppTests(unittest.TestCase):
             side_effect=OSError("printer offline"),
         ), self.assertLogs("slack_app", level="ERROR"):
             self.slack_app.handle_message(
-                {"channel_type": "im", "channel": "D_TEST", "ts": "123.456", "text": "note"},
+                {
+                    "channel_type": "im",
+                    "channel": "D_TEST",
+                    "ts": "123.456",
+                    "text": "note",
+                    "user": "U_TEST",
+                },
                 ack,
                 client,
             )
@@ -620,7 +691,13 @@ class SlackAppTests(unittest.TestCase):
             side_effect=DeviceNotFoundError("Could not reach printer."),
         ), self.assertLogs("slack_app", level="ERROR"):
             self.slack_app.handle_message(
-                {"channel_type": "im", "channel": "D_TEST", "ts": "123.456", "text": "note"},
+                {
+                    "channel_type": "im",
+                    "channel": "D_TEST",
+                    "ts": "123.456",
+                    "text": "note",
+                    "user": "U_TEST",
+                },
                 ack,
                 client,
             )
@@ -706,11 +783,101 @@ class SlackAppTests(unittest.TestCase):
         ]
         self.assertIn("shopping_add_item", action_ids)
         self.assertIn("shopping_print_list", action_ids)
+        self.assertIn("shopping_print_settings", action_ids)
         self.assertIn("shopping_remove_item", [
             block["accessory"]["action_id"]
             for block in blocks
             if "accessory" in block
         ])
+
+    def test_slack_app_home_settings_button_opens_modal_with_saved_values(self):
+        ack, client = Mock(), Mock()
+        body = {"user": {"id": "U_TEST"}, "trigger_id": "trigger-test"}
+        preferences = {"copies": 3, "cut_after_print": False}
+        with patch.object(
+            self.slack_app.slack_print_preferences,
+            "get_preferences",
+            return_value=preferences,
+        ):
+            self.slack_app.open_shopping_print_settings_modal(ack, body, client)
+
+        ack.assert_called_once_with()
+        modal = client.views_open.call_args.kwargs["view"]
+        self.assertEqual(modal["callback_id"], "shopping_print_settings_modal")
+        self.assertEqual(
+            modal["blocks"][0]["element"]["initial_value"],
+            "3",
+        )
+        self.assertEqual(
+            modal["blocks"][1]["element"]["initial_options"],
+            [],
+        )
+
+    def test_slack_print_settings_submission_saves_user_preferences(self):
+        ack, client = Mock(), Mock()
+        body = {"user": {"id": "U_TEST"}}
+        view = {
+            "state": {
+                "values": {
+                    "print_copies": {"copies": {"value": "5"}},
+                    "cut_after_print": {
+                        "enabled": {
+                            "selected_options": [{"value": "cut_after_print"}],
+                        }
+                    },
+                }
+            }
+        }
+        with patch.object(
+            self.slack_app.slack_print_preferences,
+            "save_preferences",
+        ) as save_preferences, patch.object(
+            self.slack_app,
+            "_publish_shopping_home",
+        ) as publish_home:
+            self.slack_app.handle_shopping_print_settings_submission(
+                ack,
+                body,
+                view,
+                client,
+            )
+
+        ack.assert_called_once_with()
+        save_preferences.assert_called_once_with("U_TEST", 5, True)
+        publish_home.assert_called_once_with(
+            client,
+            "U_TEST",
+            notice="Print settings saved.",
+        )
+
+    def test_slack_print_settings_reject_invalid_copy_count(self):
+        ack, client = Mock(), Mock()
+        body = {"user": {"id": "U_TEST"}}
+        view = {
+            "state": {
+                "values": {
+                    "print_copies": {"copies": {"value": "21"}},
+                    "cut_after_print": {"enabled": {"selected_options": []}},
+                }
+            }
+        }
+        with patch.object(
+            self.slack_app.slack_print_preferences,
+            "save_preferences",
+            side_effect=ValueError("Choose between 1 and 20 copies."),
+        ) as save_preferences:
+            self.slack_app.handle_shopping_print_settings_submission(
+                ack,
+                body,
+                view,
+                client,
+            )
+
+        ack.assert_called_once_with(
+            response_action="errors",
+            errors={"print_copies": "Choose between 1 and 20 copies."},
+        )
+        save_preferences.assert_called_once_with("U_TEST", 21, False)
 
     def test_slack_app_home_add_button_opens_grocery_modal(self):
         ack, client = Mock(), Mock()
@@ -775,13 +942,21 @@ class SlackAppTests(unittest.TestCase):
             self.slack_app,
             "print_shopping_list",
         ) as print_list, patch.object(
+            self.slack_app.slack_print_preferences,
+            "get_preferences",
+            return_value={"copies": 3, "cut_after_print": False},
+        ), patch.object(
             self.slack_app,
             "_publish_shopping_home",
         ) as publish_home:
             self.slack_app.print_shopping_list_from_home(ack, body, client)
 
         ack.assert_called_once_with()
-        print_list.assert_called_once_with(["Apples", "Bread"])
+        print_list.assert_called_once_with(
+            ["Apples", "Bread"],
+            copies=3,
+            cut_after_print=False,
+        )
         publish_home.assert_called_once_with(
             client,
             "U_TEST",

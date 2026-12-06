@@ -20,6 +20,7 @@ from printer_service import (
     print_text,
 )
 import shopping_list_service
+import slack_print_preferences
 import settings
 
 
@@ -44,7 +45,7 @@ def _plain_slack_text(text):
     return SLACK_LINK_PATTERN.sub(r"\1", text)
 
 
-def _shopping_home_view(items, notice=None):
+def _shopping_home_view(items, preferences, notice=None):
     blocks = [
         {
             "type": "header",
@@ -65,6 +66,11 @@ def _shopping_home_view(items, notice=None):
                     "style": "primary",
                     "text": {"type": "plain_text", "text": "Print list"},
                 },
+                {
+                    "type": "button",
+                    "action_id": "shopping_print_settings",
+                    "text": {"type": "plain_text", "text": "Print settings"},
+                },
             ],
         },
         {
@@ -84,6 +90,21 @@ def _shopping_home_view(items, notice=None):
                 "text": {"type": "plain_text", "text": notice[:3000]},
             }
         )
+    if preferences is None:
+        settings_text = "Print settings could not be loaded."
+    else:
+        copies = preferences["copies"]
+        copy_label = "copy" if copies == 1 else "copies"
+        cut_status = "on" if preferences["cut_after_print"] else "off"
+        settings_text = (
+            f"Print settings: {copies} {copy_label}; cut after each copy is {cut_status}."
+        )
+    blocks.append(
+        {
+            "type": "context",
+            "elements": [{"type": "plain_text", "text": settings_text}],
+        }
+    )
 
     if items is None:
         blocks.append(
@@ -158,14 +179,19 @@ def _shopping_home_view(items, notice=None):
 
 
 def _publish_shopping_home(client, user_id, notice=None):
+    items = None
+    preferences = None
     try:
         items = shopping_list_service.list_items()
     except sqlite3.Error:
         logger.exception("Could not load the saved shopping list for Slack")
-        items = None
+    try:
+        preferences = slack_print_preferences.get_preferences(user_id)
+    except sqlite3.Error:
+        logger.exception("Could not load Slack print settings")
     client.views_publish(
         user_id=user_id,
-        view=_shopping_home_view(items, notice),
+        view=_shopping_home_view(items, preferences, notice),
     )
 
 
@@ -191,6 +217,51 @@ def _shopping_add_modal():
                     },
                 },
             }
+        ],
+    }
+
+
+def _shopping_print_settings_modal(preferences):
+    cut_option = {
+        "text": {
+            "type": "plain_text",
+            "text": "Cut after each print",
+        },
+        "value": "cut_after_print",
+    }
+    return {
+        "type": "modal",
+        "callback_id": "shopping_print_settings_modal",
+        "title": {"type": "plain_text", "text": "Print settings"},
+        "submit": {"type": "plain_text", "text": "Save"},
+        "close": {"type": "plain_text", "text": "Cancel"},
+        "blocks": [
+            {
+                "type": "input",
+                "block_id": "print_copies",
+                "label": {"type": "plain_text", "text": "Copies (1-20)"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "copies",
+                    "initial_value": str(preferences["copies"]),
+                    "max_length": 2,
+                    "min_length": 1,
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "cut_after_print",
+                "label": {"type": "plain_text", "text": "Cut after printing"},
+                "optional": True,
+                "element": {
+                    "type": "checkboxes",
+                    "action_id": "enabled",
+                    "options": [cut_option],
+                    "initial_options": (
+                        [cut_option] if preferences["cut_after_print"] else []
+                    ),
+                },
+            },
         ],
     }
 
@@ -281,6 +352,79 @@ def handle_app_home_opened(event, client):
         _publish_shopping_home(client, event["user"])
 
 
+@app.action("shopping_print_settings")
+def open_shopping_print_settings_modal(ack, body, client):
+    ack()
+    user_id = body["user"]["id"]
+    try:
+        preferences = slack_print_preferences.get_preferences(user_id)
+    except sqlite3.Error:
+        logger.exception("Could not load Slack print settings for modal")
+        _publish_shopping_home(
+            client,
+            user_id,
+            notice="Could not load print settings. Try again.",
+        )
+        return
+    client.views_open(
+        trigger_id=body["trigger_id"],
+        view=_shopping_print_settings_modal(preferences),
+    )
+
+
+@app.view("shopping_print_settings_modal")
+def handle_shopping_print_settings_submission(ack, body, view, client):
+    values = view.get("state", {}).get("values", {})
+    try:
+        raw_copies = values["print_copies"]["copies"].get("value")
+        copies = int(raw_copies)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        ack(
+            response_action="errors",
+            errors={"print_copies": "Enter a whole number between 1 and 20."},
+        )
+        return
+
+    selected_options = (
+        values.get("cut_after_print", {})
+        .get("enabled", {})
+        .get("selected_options", [])
+        or []
+    )
+    cut_after_print = any(
+        option.get("value") == "cut_after_print"
+        for option in selected_options
+    )
+
+    user_id = body["user"]["id"]
+    try:
+        slack_print_preferences.save_preferences(
+            user_id,
+            copies,
+            cut_after_print,
+        )
+    except ValueError as error:
+        ack(
+            response_action="errors",
+            errors={"print_copies": str(error)},
+        )
+        return
+    except sqlite3.Error:
+        logger.exception("Could not save Slack print settings")
+        ack(
+            response_action="errors",
+            errors={"print_copies": "Could not save print settings. Try again."},
+        )
+        return
+
+    ack()
+    _publish_shopping_home(
+        client,
+        user_id,
+        notice="Print settings saved.",
+    )
+
+
 @app.action("shopping_add_item")
 def open_shopping_add_modal(ack, body, client):
     ack()
@@ -344,13 +488,18 @@ def print_shopping_list_from_home(ack, body, client):
     ack()
     user_id = body["user"]["id"]
     try:
+        preferences = slack_print_preferences.get_preferences(user_id)
         items = shopping_list_service.list_items()
-        print_shopping_list([item["name"] for item in items])
+        print_shopping_list(
+            [item["name"] for item in items],
+            copies=preferences["copies"],
+            cut_after_print=preferences["cut_after_print"],
+        )
     except ValueError as error:
         notice = str(error)
     except sqlite3.Error:
-        logger.exception("Could not load shopping list for Slack printing")
-        notice = "Could not load the shopping list. Try again."
+        logger.exception("Could not load Slack shopping list or print settings")
+        notice = "Could not load the shopping list or print settings. Try again."
     except (OSError, EscposError) as error:
         logger.exception("Could not print the shopping list from Slack")
         notice = str(error) or "Could not reach the printer."
@@ -375,6 +524,7 @@ def handle_message(event, ack, client):
     }
     client.reactions_add(name=PENDING_REACTION, **reaction)
     try:
+        preferences = slack_print_preferences.get_preferences(event["user"])
         message_text = _plain_slack_text(event.get("text") or "")
         files = event.get("files") or []
         is_qr_request = message_text.lstrip().casefold().startswith(SLACK_QR_PREFIX)
@@ -384,11 +534,23 @@ def handle_message(event, ack, client):
             if len(files) != 1:
                 raise ValueError("Send one image at a time.")
             with _download_slack_image(client, files[0]) as image_file:
-                print_image(image_file)
+                print_image(
+                    image_file,
+                    copies=preferences["copies"],
+                    cut_after_print=preferences["cut_after_print"],
+                )
         elif is_qr_request:
-            print_qr_code(message_text.lstrip()[len(SLACK_QR_PREFIX):].lstrip())
+            print_qr_code(
+                message_text.lstrip()[len(SLACK_QR_PREFIX):].lstrip(),
+                copies=preferences["copies"],
+                cut_after_print=preferences["cut_after_print"],
+            )
         else:
-            print_text(message_text)
+            print_text(
+                message_text,
+                copies=preferences["copies"],
+                cut_after_print=preferences["cut_after_print"],
+            )
     except ValueError as error:
         _replace_processing_reaction(client, reaction, ERROR_REACTION)
         _post_error(client, event, str(error))
@@ -399,6 +561,14 @@ def handle_message(event, ack, client):
             client,
             event,
             "Could not access the Slack image. Check that the app has the files:read scope.",
+        )
+    except sqlite3.Error:
+        logger.exception("Could not load the Slack user's print settings")
+        _replace_processing_reaction(client, reaction, ERROR_REACTION)
+        _post_error(
+            client,
+            event,
+            "Could not load print settings. Try again.",
         )
     except (OSError, EscposError) as error:
         logger.exception("Could not print the Slack direct message")
