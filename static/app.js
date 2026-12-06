@@ -6,6 +6,8 @@ const characterCount = document.querySelector("#character-count");
 const contentLabel = document.querySelector("#content-label");
 const imageFields = document.querySelector("#image-fields");
 const imageInput = document.querySelector("#image-input");
+const cutAfterPrint = document.querySelector('[name="cut_after_print"]');
+const copiesInput = document.querySelector('[name="copies"]');
 const printButton = document.querySelector("#print-button");
 const successToast = document.querySelector("#success-toast");
 const errorModal = document.querySelector("#error-modal");
@@ -21,6 +23,8 @@ if (
   contentLabel &&
   imageFields &&
   imageInput &&
+  cutAfterPrint &&
+  copiesInput &&
   printButton &&
   successToast &&
   errorModal &&
@@ -74,6 +78,8 @@ if (
     modeSelector.disabled = true;
     textField.disabled = true;
     imageInput.disabled = true;
+    cutAfterPrint.disabled = true;
+    copiesInput.disabled = true;
     printButton.disabled = true;
     printButton.textContent = "Printing…";
     successToast.hidden = true;
@@ -105,6 +111,8 @@ if (
       errorModal.showModal();
     } finally {
       modeSelector.disabled = false;
+      cutAfterPrint.disabled = false;
+      copiesInput.disabled = false;
       printButton.disabled = false;
       updatePrintMode();
       printButton.textContent = "Print";

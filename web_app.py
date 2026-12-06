@@ -17,6 +17,7 @@ from flask import (
 from waitress import serve
 
 from printer_service import (
+    MAX_PRINT_COPIES,
     MAX_TEXT_LENGTH,
     print_image,
     print_qr_code,
@@ -44,12 +45,23 @@ def _valid_csrf_token() -> bool:
     return bool(csrf_token) and hmac.compare_digest(csrf_token, submitted_token)
 
 
+def _print_options() -> tuple[int, bool]:
+    try:
+        copies = int(request.form.get("copies", "1"))
+    except (TypeError, ValueError) as error:
+        raise ValueError("Enter a whole number of copies.") from error
+    if not 1 <= copies <= MAX_PRINT_COPIES:
+        raise ValueError(f"Choose between 1 and {MAX_PRINT_COPIES} copies.")
+    return copies, request.form.get("cut_after_print") == "on"
+
+
 @app.get("/")
 def index():
     session.setdefault("csrf_token", secrets.token_urlsafe(32))
     return render_template(
         "index.html",
         max_text_length=MAX_TEXT_LENGTH,
+        max_print_copies=MAX_PRINT_COPIES,
     )
 
 
@@ -60,6 +72,7 @@ def shopping_list_page():
         "shopping_list.html",
         items=shopping_list_service.list_items(),
         max_item_length=shopping_list_service.MAX_ITEM_LENGTH,
+        max_print_copies=MAX_PRINT_COPIES,
     )
 
 
@@ -106,8 +119,13 @@ def print_saved_shopping_list():
         return redirect(url_for("shopping_list_page"))
 
     try:
+        copies, cut_after_print = _print_options()
         items = shopping_list_service.list_items()
-        print_shopping_list([item["name"] for item in items])
+        print_shopping_list(
+            [item["name"] for item in items],
+            copies=copies,
+            cut_after_print=cut_after_print,
+        )
     except ValueError as error:
         flash(str(error), "error")
     except sqlite3.Error:
@@ -136,15 +154,20 @@ def print_message():
         return redirect(url_for("shopping_list_page"))
 
     try:
+        copies, cut_after_print = _print_options()
         if mode == "text":
-            print_text(text)
+            print_text(text, copies=copies, cut_after_print=cut_after_print)
         elif mode == "qr":
-            print_qr_code(text)
+            print_qr_code(text, copies=copies, cut_after_print=cut_after_print)
         elif mode == "image":
             uploaded_image = request.files.get("image")
             if uploaded_image is None or not uploaded_image.filename:
                 raise ValueError("Choose an image to print.")
-            print_image(uploaded_image.stream)
+            print_image(
+                uploaded_image.stream,
+                copies=copies,
+                cut_after_print=cut_after_print,
+            )
         else:
             raise ValueError("Choose text, QR code, or image.")
     except ValueError as error:

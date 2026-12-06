@@ -2,7 +2,7 @@ from io import BytesIO
 import re
 import threading
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 from escpos.exceptions import DeviceNotFoundError
 from PIL import Image
@@ -35,11 +35,20 @@ class WebAppTests(unittest.TestCase):
         with patch("web_app.print_text") as print_text:
             response = client.post(
                 "/print",
-                data={"text": "note", "csrf_token": token},
+                data={
+                    "text": "note",
+                    "copies": "1",
+                    "cut_after_print": "on",
+                    "csrf_token": token,
+                },
             )
 
         self.assertEqual(response.status_code, 302)
-        print_text.assert_called_once_with("note")
+        print_text.assert_called_once_with(
+            "note",
+            copies=1,
+            cut_after_print=True,
+        )
 
     def test_ajax_print_success_returns_toast_message(self):
         client = web_app.app.test_client()
@@ -48,7 +57,12 @@ class WebAppTests(unittest.TestCase):
         with patch("web_app.print_text") as print_text:
             response = client.post(
                 "/print",
-                data={"text": "note", "csrf_token": token},
+                data={
+                    "text": "note",
+                    "copies": "1",
+                    "cut_after_print": "on",
+                    "csrf_token": token,
+                },
                 headers={"X-Requested-With": "XMLHttpRequest"},
             )
 
@@ -57,7 +71,62 @@ class WebAppTests(unittest.TestCase):
             response.get_json(),
             {"message": "Your text was sent to the printer."},
         )
-        print_text.assert_called_once_with("note")
+        print_text.assert_called_once_with(
+            "note",
+            copies=1,
+            cut_after_print=True,
+        )
+
+    def test_ajax_print_repeats_requested_copies_without_cutting_when_unchecked(self):
+        client = web_app.app.test_client()
+        token = self._csrf_token(client)
+
+        with patch("web_app.print_text") as print_text:
+            response = client.post(
+                "/print",
+                data={"text": "note", "copies": "3", "csrf_token": token},
+                headers={"X-Requested-With": "XMLHttpRequest"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        print_text.assert_called_once_with(
+            "note",
+            copies=3,
+            cut_after_print=False,
+        )
+
+    def test_ajax_print_rejects_invalid_copy_counts_without_printing(self):
+        client = web_app.app.test_client()
+        token = self._csrf_token(client)
+
+        with patch("web_app.print_text") as print_text:
+            for copies in ("0", "21", "many"):
+                with self.subTest(copies=copies):
+                    response = client.post(
+                        "/print",
+                        data={
+                            "text": "note",
+                            "copies": copies,
+                            "cut_after_print": "on",
+                            "csrf_token": token,
+                        },
+                        headers={"X-Requested-With": "XMLHttpRequest"},
+                    )
+
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("copies", response.get_json()["error"])
+
+        print_text.assert_not_called()
+
+    def test_print_form_has_checked_cut_and_bounded_copy_controls(self):
+        response = web_app.app.test_client().get("/")
+
+        self.assertIn(
+            b'name="cut_after_print" type="checkbox" value="on" checked',
+            response.data,
+        )
+        self.assertIn(b'name="copies" type="number" min="1"', response.data)
+        self.assertIn(b'max="20" value="1" required', response.data)
 
     def test_ajax_printer_error_returns_error_detail(self):
         client = web_app.app.test_client()
@@ -89,6 +158,8 @@ class WebAppTests(unittest.TestCase):
                 data={
                     "mode": "qr",
                     "text": "https://example.com",
+                    "copies": "2",
+                    "cut_after_print": "on",
                     "csrf_token": token,
                 },
                 headers={"X-Requested-With": "XMLHttpRequest"},
@@ -98,7 +169,11 @@ class WebAppTests(unittest.TestCase):
             response.get_json(),
             {"message": "Your QR code was sent to the printer."},
         )
-        print_qr_code.assert_called_once_with("https://example.com")
+        print_qr_code.assert_called_once_with(
+            "https://example.com",
+            copies=2,
+            cut_after_print=True,
+        )
 
     def test_ajax_image_mode_prints_uploaded_image(self):
         client = web_app.app.test_client()
@@ -109,7 +184,7 @@ class WebAppTests(unittest.TestCase):
         printed_images = []
         with patch(
             "web_app.print_image",
-            side_effect=lambda image: printed_images.append(image.read()),
+            side_effect=lambda image, **options: printed_images.append(image.read()),
         ) as print_image:
             response = client.post(
                 "/print",
@@ -126,7 +201,11 @@ class WebAppTests(unittest.TestCase):
             response.get_json(),
             {"message": "Your image was sent to the printer."},
         )
-        print_image.assert_called_once()
+        print_image.assert_called_once_with(
+            unittest.mock.ANY,
+            copies=1,
+            cut_after_print=False,
+        )
         self.assertEqual(printed_images, [image_buffer.getvalue()])
 
     def test_image_picker_lists_jpg_extensions(self):
@@ -161,7 +240,7 @@ class WebAppTests(unittest.TestCase):
         image_data = b"x" * (5 * 1024 * 1024 + 1)
         captured_images = []
 
-        def capture_image(image):
+        def capture_image(image, **options):
             try:
                 captured_images.append(image.read())
             finally:
@@ -203,6 +282,12 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"Apples", response.data)
         self.assertIn(b"Print shopping list", response.data)
         self.assertIn(b'aria-label="Grocery item"', response.data)
+        self.assertIn(
+            b'name="cut_after_print" type="checkbox" value="on" checked',
+            response.data,
+        )
+        self.assertIn(b'name="copies" type="number" min="1"', response.data)
+        self.assertIn(b'max="20" value="1" required', response.data)
         self.assertNotIn(b"Items stay on your list after printing.", response.data)
         self.assertNotIn(b"Add a grocery", response.data)
 
@@ -242,11 +327,19 @@ class WebAppTests(unittest.TestCase):
         ), patch("web_app.print_shopping_list") as print_list:
             response = client.post(
                 "/shopping-list/print",
-                data={"csrf_token": token},
+                data={
+                    "copies": "2",
+                    "cut_after_print": "on",
+                    "csrf_token": token,
+                },
             )
 
         self.assertEqual(response.status_code, 302)
-        print_list.assert_called_once_with(["Apples", "Bread"])
+        print_list.assert_called_once_with(
+            ["Apples", "Bread"],
+            copies=2,
+            cut_after_print=True,
+        )
 
     def test_shopping_list_remove_deletes_selected_item(self):
         client = web_app.app.test_client()

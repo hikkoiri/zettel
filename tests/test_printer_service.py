@@ -25,6 +25,33 @@ class PrinterServiceTests(unittest.TestCase):
         printer.close.assert_called_once_with()
 
     @patch("printer_service.Network")
+    def test_prints_each_requested_text_copy_and_cuts_after_each(self, network):
+        printer_service.print_text("note", copies=3)
+
+        printer = network.return_value
+        self.assertEqual(
+            printer.mock_calls,
+            [
+                call.text("note"),
+                call.cut(),
+                call.text("note"),
+                call.cut(),
+                call.text("note"),
+                call.cut(),
+                call.close(),
+            ],
+        )
+
+    @patch("printer_service.Network")
+    def test_prints_requested_copies_without_cutting_when_disabled(self, network):
+        printer_service.print_text("note", copies=2, cut_after_print=False)
+
+        printer = network.return_value
+        self.assertEqual(printer.text.call_count, 2)
+        printer.cut.assert_not_called()
+        printer.close.assert_called_once_with()
+
+    @patch("printer_service.Network")
     def test_prints_shopping_list_items_and_cuts(self, network):
         printer_service.print_shopping_list(["Milk", "Eggs"])
 
@@ -38,6 +65,21 @@ class PrinterServiceTests(unittest.TestCase):
         )
         printer.cut.assert_called_once_with()
         printer.close.assert_called_once_with()
+
+    @patch("printer_service.Network")
+    def test_prints_shopping_list_copies_with_a_cut_between_each(self, network):
+        printer_service.print_shopping_list(["Milk"], copies=2)
+
+        printer = network.return_value
+        printer.text.assert_has_calls(
+            [
+                call("Shopping list\n\n"),
+                call("[ ] Milk\n"),
+                call("Shopping list\n\n"),
+                call("[ ] Milk\n"),
+            ]
+        )
+        self.assertEqual(printer.cut.call_count, 2)
 
     @patch("printer_service.Network")
     def test_removes_printer_control_characters(self, network):
@@ -62,6 +104,14 @@ class PrinterServiceTests(unittest.TestCase):
         printer.text.assert_has_calls([call("\n"), call("\n"), call("\n")])
         printer.cut.assert_called_once_with()
         printer.close.assert_called_once_with()
+
+    @patch("printer_service.Network")
+    def test_prints_each_requested_qr_copy_with_a_cut(self, network):
+        printer_service.print_qr_code("note", copies=2)
+
+        printer = network.return_value
+        self.assertEqual(printer.image.call_count, 2)
+        self.assertEqual(printer.cut.call_count, 2)
 
     @patch("printer_service.Network")
     def test_prints_image_and_cuts(self, network):
@@ -134,12 +184,36 @@ class PrinterServiceTests(unittest.TestCase):
         printed_image = network.return_value.image.call_args.args[0]
         self.assertEqual(printed_image.size, (5, 10))
 
+    @patch("printer_service.Network")
+    def test_prints_image_copies_without_cuts_when_disabled(self, network):
+        image_buffer = BytesIO()
+        Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
+
+        printer_service.print_image(
+            image_buffer.getvalue(),
+            copies=2,
+            cut_after_print=False,
+        )
+
+        printer = network.return_value
+        self.assertEqual(printer.image.call_count, 2)
+        printer.cut.assert_not_called()
+
     def test_rejects_empty_and_overlong_text_before_connecting(self):
         with patch("printer_service.Network") as network:
             for text in (" \n\t", "x" * (printer_service.MAX_TEXT_LENGTH + 1)):
                 with self.subTest(text_length=len(text)):
                     with self.assertRaises(ValueError):
                         printer_service.print_text(text)
+
+            network.assert_not_called()
+
+    def test_rejects_copy_counts_outside_allowed_range_before_connecting(self):
+        with patch("printer_service.Network") as network:
+            for copies in (0, printer_service.MAX_PRINT_COPIES + 1, True):
+                with self.subTest(copies=copies):
+                    with self.assertRaisesRegex(ValueError, "between 1 and 20"):
+                        printer_service.print_text("note", copies=copies)
 
             network.assert_not_called()
 

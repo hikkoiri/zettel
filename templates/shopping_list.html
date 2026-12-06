@@ -62,9 +62,21 @@
         <form class="shopping-print-form" method="post"
               action="{{ url_for('print_saved_shopping_list') }}">
           <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
-          <button type="submit" {% if not items %}disabled{% endif %}>
-            Print shopping list
-          </button>
+          <div class="print-options">
+            <label class="cut-option">
+              <input name="cut_after_print" type="checkbox" value="on" checked>
+              Cut after printing
+            </label>
+            <label class="copies-field" for="shopping-copies">
+              Copies
+              <input id="shopping-copies" name="copies" type="number" min="1"
+                     max="{{ max_print_copies }}" value="1" required>
+            </label>
+            <button type="submit" aria-label="Print shopping list"
+                    {% if not items %}disabled{% endif %}>
+              Print list
+            </button>
+          </div>
         </form>
       </section>
     </main>

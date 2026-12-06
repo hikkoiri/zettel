@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 from io import BytesIO
 import unicodedata
-from typing import BinaryIO, Iterator
+from typing import BinaryIO, Callable, Iterator
 
 from PIL import Image, UnidentifiedImageError
 from escpos.printer import Network
@@ -11,6 +11,7 @@ import settings
 
 
 MAX_TEXT_LENGTH = settings.MAX_TEXT_LENGTH
+MAX_PRINT_COPIES = 20
 # Leave room below the maximum QR byte-mode capacity for printer-safe sizing.
 MAX_QR_CONTENT_BYTES = 2_500
 SUPPORTED_IMAGE_FORMATS = frozenset({"PNG", "JPEG", "MPO", "GIF", "BMP", "WEBP"})
@@ -44,29 +45,73 @@ def _clean_text(text: str) -> str:
     return cleaned
 
 
-def print_text(text: str) -> None:
+def _validate_print_options(copies: int, cut_after_print: bool) -> None:
+    if (
+        isinstance(copies, bool)
+        or not isinstance(copies, int)
+        or not 1 <= copies <= MAX_PRINT_COPIES
+    ):
+        raise ValueError(f"Choose between 1 and {MAX_PRINT_COPIES} copies.")
+    if not isinstance(cut_after_print, bool):
+        raise ValueError("Cut after printing must be enabled or disabled.")
+
+
+def _print_copies(
+    printer: Network,
+    print_copy: Callable[[], None],
+    copies: int,
+    cut_after_print: bool,
+) -> None:
+    for _ in range(copies):
+        print_copy()
+        if cut_after_print:
+            printer.cut()
+
+
+def print_text(
+    text: str,
+    copies: int = 1,
+    cut_after_print: bool = True,
+) -> None:
     """Print a validated text message using the configured network printer."""
+    _validate_print_options(copies, cut_after_print)
     cleaned = _clean_text(text)
     with _network_printer() as printer:
-        printer.text(cleaned)
-        printer.cut()
+        _print_copies(
+            printer,
+            lambda: printer.text(cleaned),
+            copies,
+            cut_after_print,
+        )
 
 
-def print_shopping_list(items: list[str]) -> None:
+def print_shopping_list(
+    items: list[str],
+    copies: int = 1,
+    cut_after_print: bool = True,
+) -> None:
     """Print a shopping list without removing its saved items."""
+    _validate_print_options(copies, cut_after_print)
     cleaned_items = [_clean_text(item) for item in items]
     if not cleaned_items:
         raise ValueError("Your shopping list is empty.")
 
     with _network_printer() as printer:
-        printer.text("Shopping list\n\n")
-        for item in cleaned_items:
-            printer.text(f"[ ] {item}\n")
-        printer.cut()
+        def print_copy() -> None:
+            printer.text("Shopping list\n\n")
+            for item in cleaned_items:
+                printer.text(f"[ ] {item}\n")
+
+        _print_copies(printer, print_copy, copies, cut_after_print)
 
 
-def print_qr_code(content: str) -> None:
+def print_qr_code(
+    content: str,
+    copies: int = 1,
+    cut_after_print: bool = True,
+) -> None:
     """Print a QR code containing validated text."""
+    _validate_print_options(copies, cut_after_print)
     cleaned = _clean_text(content)
     try:
         content_size = len(cleaned.encode("utf-8"))
@@ -90,11 +135,14 @@ def print_qr_code(content: str) -> None:
             printer,
             resampling=Image.Resampling.NEAREST,
         )
-        printer.text("\n")
-        printer.image(qr_image, center=True)
-        printer.text("\n")
-        printer.text("\n")
-        printer.cut()
+
+        def print_copy() -> None:
+            printer.text("\n")
+            printer.image(qr_image, center=True)
+            printer.text("\n")
+            printer.text("\n")
+
+        _print_copies(printer, print_copy, copies, cut_after_print)
 
 
 def _load_image(image_data: bytes | BinaryIO) -> Image.Image:
@@ -161,10 +209,19 @@ def _fit_image_to_printer(
     )
 
 
-def print_image(image_data: bytes | BinaryIO) -> None:
+def print_image(
+    image_data: bytes | BinaryIO,
+    copies: int = 1,
+    cut_after_print: bool = True,
+) -> None:
     """Validate, convert, and print an image supplied as bytes or a stream."""
+    _validate_print_options(copies, cut_after_print)
     image = _load_image(image_data)
     with _network_printer() as printer:
         image = _fit_image_to_printer(image, printer)
-        printer.image(image, center=True)
-        printer.cut()
+        _print_copies(
+            printer,
+            lambda: printer.image(image, center=True),
+            copies,
+            cut_after_print,
+        )

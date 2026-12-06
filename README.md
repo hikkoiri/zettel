@@ -91,6 +91,11 @@ code, or Image before printing. Images can be PNG, JPG/JPEG, GIF, BMP, or
 WebP. They are converted for the printer and resized to fit its width; there is
 no application-level upload-size or pixel-count limit.
 
+Web print forms let you choose 1–20 copies and whether to cut after printing.
+Cutting is enabled by default; when enabled, the printer cuts after each copy.
+These options are available for text, QR codes, images, and the shopping list.
+Slack printing remains one copy with cutting enabled.
+
 Open **Shopping list** on the website to add or remove groceries and print the
 list. In Slack, open the app's **Home** tab to use **Add grocery**, **Remove**,
 and **Print list**. The website and Slack share one list, stored in the

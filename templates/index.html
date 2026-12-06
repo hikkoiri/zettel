@@ -57,7 +57,18 @@
             </p>
           </div>
 
-          <button id="print-button" type="submit">Print</button>
+          <div class="print-options">
+            <label class="cut-option">
+              <input name="cut_after_print" type="checkbox" value="on" checked>
+              Cut after printing
+            </label>
+            <label class="copies-field" for="copies">
+              Copies
+              <input id="copies" name="copies" type="number" min="1"
+                     max="{{ max_print_copies }}" value="1" required>
+            </label>
+            <button id="print-button" type="submit">Print</button>
+          </div>
         </form>
       </section>
     </main>
